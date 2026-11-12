@@ -4,6 +4,7 @@
 import os
 import time
 import json
+import filelock
 import subprocess
 from mypylib import (
 	MyPyClass,
@@ -27,6 +28,7 @@ class Module():
 		self.local = local
 		self.mandatory = True
 		self.daemon_interval = 60
+		self.lock_path = f"{self.local.buffer.my_work_dir}benchmark.lock"
 		self.local.add_log(f"{self.name} module init done", "debug")
 	#end define
 
@@ -52,6 +54,9 @@ class Module():
 			if not self.is_benchmark_done(name) or "--force" in args:
 				try:
 					self.do_benchmark(name)
+				except filelock.Timeout:
+					color_print("{red}Benchmark is already running, try again later{endc}")
+					return
 				except Exception as ex:
 					color_print(f"{{red}}Benchmark {name} error: {ex}{{endc}}")
 					print()
@@ -77,12 +82,13 @@ class Module():
 	#end define
 
 	def do_benchmark(self, name):
-		self.local.add_log(f"Benchmark {name} is running")
-		if name == "disk":
-			result = self.disk_benchmark()
-		else:
-			result = self.network_benchmark()
-		self.save_benchmark(name, result)
+		with filelock.FileLock(self.lock_path, timeout=0):
+			self.local.add_log(f"Benchmark {name} is running")
+			if name == "disk":
+				result = self.disk_benchmark()
+			else:
+				result = self.network_benchmark()
+			self.save_benchmark(name, result)
 	#end define
 
 	def get_benchmark_timestamp(self, name):
@@ -104,8 +110,7 @@ class Module():
 
 	@publick
 	def daemon(self):
-		names = [name for name in ["disk", "network"] if not self.is_benchmark_done(name)]
-		if len(names) == 0:
+		if self.is_benchmark_done("disk") and self.is_benchmark_done("network"):
 			return
 		if self.local.db.ton_storage == None:
 			return
@@ -115,9 +120,15 @@ class Module():
 			return
 		time.sleep(60)
 		self.local.db.benchmark_start_time = get_timestamp()
-		for name in names:
+		for name in ["disk", "network"]:
+			if self.is_benchmark_done(name):
+				continue
 			try:
 				self.do_benchmark(name)
+			except filelock.Timeout:
+				self.local.db.benchmark_start_time = 0
+				self.local.add_log("Benchmark is already running", "info")
+				return
 			except Exception as ex:
 				self.local.add_log(f"Benchmark {name} error: {ex}", "error")
 	#end define
