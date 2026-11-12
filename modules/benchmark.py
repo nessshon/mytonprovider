@@ -88,7 +88,12 @@ class Module():
 			return
 		if self.local.db.ton_storage == None:
 			return
+		retry_time = 3600 *24
+		start_time = self.local.db.get("benchmark_start_time", 0)
+		if start_time + retry_time > get_timestamp():
+			return
 		time.sleep(60)
+		self.local.db.benchmark_start_time = get_timestamp()
 		self.do_benchmark()
 	#end define
 
