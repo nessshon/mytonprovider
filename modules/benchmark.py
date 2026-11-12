@@ -45,46 +45,67 @@ class Module():
 
 	@publick
 	def run_benchmark(self, args):
-		if self.is_benchmark_done() and "--force" not in args:
-			benchmark = self.local.db.benchmark
-			print("last benchmark time:", timeago(benchmark.timestamp))
-			print()
-			disk = benchmark.disk
-			network = benchmark.network
-		else:
-			disk, network = self.do_benchmark()
+		names = [name for name in ["disk", "network"] if name in args]
+		if len(names) == 0:
+			names = ["disk", "network"]
+		for name in names:
+			if not self.is_benchmark_done(name) or "--force" in args:
+				try:
+					self.do_benchmark(name)
+				except Exception as ex:
+					color_print(f"{{red}}Benchmark {name} error: {ex}{{endc}}")
+					print()
+					continue
+			self.print_benchmark(name)
+	#end define
+
+	def print_benchmark(self, name):
+		benchmark = self.local.db.benchmark
+		print(f"last {name} benchmark time:", timeago(self.get_benchmark_timestamp(name)))
 		table = list()
-		table += [["Test type", "Read speed", "Write speed", "Read iops", "Write iops"]]
-		table += [["RND-4K-QD64", disk.qd64.read, disk.qd64.write, disk.qd64.read_iops, disk.qd64.write_iops]]
-		table += [["RND-4K-QD1", disk.qd1.read, disk.qd1.write, disk.qd1.read_iops, disk.qd1.write_iops]]
+		if name == "disk":
+			disk = benchmark.disk
+			table += [["Test type", "Read speed", "Write speed", "Read iops", "Write iops"]]
+			table += [["RND-4K-QD64", disk.qd64.read, disk.qd64.write, disk.qd64.read_iops, disk.qd64.write_iops]]
+			table += [["RND-4K-QD1", disk.qd1.read, disk.qd1.write, disk.qd1.read_iops, disk.qd1.write_iops]]
+		else:
+			network = benchmark.network
+			table += [["Test type", "Download (Mbit/s)", "Upload (Mbit/s)"]]
+			table += [["Speedtest", round(network.download /10**6), round(network.upload /10**6)]]
 		print_table(table)
 		print()
-		table = list()
-		table += [["Test type", "Download (Mbit/s)", "Upload (Mbit/s)"]]
-		table += [["Speedtest", round(network.download /10**6), round(network.upload /10**6)]]
-		print_table(table)
 	#end define
 
-	def do_benchmark(self):
-		self.local.add_log(f"Benchmark is running, it may take about two minutes")
-		disk = self.disk_benchmark()
-		network = self.network_benchmark()
-		self.save_benchmark(disk, network)
-		return disk, network
+	def do_benchmark(self, name):
+		self.local.add_log(f"Benchmark {name} is running")
+		if name == "disk":
+			result = self.disk_benchmark()
+		else:
+			result = self.network_benchmark()
+		self.save_benchmark(name, result)
 	#end define
 
-	def is_benchmark_done(self):
+	def get_benchmark_timestamp(self, name):
+		benchmark = self.local.db.benchmark
+		if benchmark == None or benchmark.get(name) == None:
+			return None
+		return benchmark.get(f"{name}_timestamp", benchmark.timestamp)
+	#end define
+
+	def is_benchmark_done(self, name):
 		life_time = 3600 *24 *7
-		if self.local.db.benchmark == None:
+		timestamp = self.get_benchmark_timestamp(name)
+		if timestamp == None:
 			return False
-		if self.local.db.benchmark.timestamp + life_time < get_timestamp():
+		if timestamp + life_time < get_timestamp():
 			return False
 		return True
 	#end define
 
 	@publick
 	def daemon(self):
-		if self.is_benchmark_done():
+		names = [name for name in ["disk", "network"] if not self.is_benchmark_done(name)]
+		if len(names) == 0:
 			return
 		if self.local.db.ton_storage == None:
 			return
@@ -94,15 +115,22 @@ class Module():
 			return
 		time.sleep(60)
 		self.local.db.benchmark_start_time = get_timestamp()
-		self.do_benchmark()
+		for name in names:
+			try:
+				self.do_benchmark(name)
+			except Exception as ex:
+				self.local.add_log(f"Benchmark {name} error: {ex}", "error")
 	#end define
 
-	def save_benchmark(self, disk, network):
+	def save_benchmark(self, name, result):
 		self.local.add_log("start save_benchmark function", "debug")
-		self.local.db.benchmark = Dict()
-		self.local.db.benchmark.disk = disk
-		self.local.db.benchmark.network = network
-		self.local.db.benchmark.timestamp = get_timestamp()
+		if self.local.db.benchmark == None:
+			self.local.db.benchmark = Dict()
+		benchmark = self.local.db.benchmark
+		benchmark[name] = result
+		benchmark[f"{name}_timestamp"] = get_timestamp()
+		if benchmark.disk_timestamp != None and benchmark.network_timestamp != None:
+			benchmark.timestamp = min(benchmark.disk_timestamp, benchmark.network_timestamp)
 	#end define
 
 	def network_benchmark(self):
