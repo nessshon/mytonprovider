@@ -250,7 +250,7 @@ class Module():
 
 		# Создать службу
 		start_cmd = f"{install_args.bin_dir}/{self.go_package.repo} --config {dht_server_config_path}"
-		add2systemd(name=self.service_name, user=install_args.user, start=start_cmd, workdir=dht_server_path, force=True)
+		add2systemd(name=self.service_name, user=install_args.user, start=start_cmd, workdir=dht_server_path, after="network-online.target", wants="network-online.target", force=True)
 
 		# Первый запуск - создание конфига
 		if not os.path.exists(dht_server_config_path):

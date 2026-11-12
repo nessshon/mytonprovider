@@ -129,6 +129,9 @@ download_global_config() {
 patch_systemd_units() {
 	main_unit="/etc/systemd/system/mytonproviderd.service"
 	updater_unit="/etc/systemd/system/mytonprovider-updater.service"
+	storage_unit="/etc/systemd/system/ton-storage.service"
+	provider_unit="/etc/systemd/system/ton-storage-provider.service"
+	dht_unit="/etc/systemd/system/dht-server.service"
 
 	# Patch mytonproviderd: add -u if missing
 	if [[ -f "${main_unit}" ]]; then
@@ -146,6 +149,15 @@ patch_systemd_units() {
 		# Remove WorkingDirectory if exists
 		sed -i '/^[[:space:]]*WorkingDirectory *=/d' "${updater_unit}"
 	fi
+
+	# Patch services: wait for network-online.target
+	for unit in "${main_unit}" "${updater_unit}" "${storage_unit}" "${provider_unit}" "${dht_unit}"; do
+		if [[ -f "${unit}" ]]; then
+			if ! grep -qE "^[[:space:]]*After *=.*network-online\.target" "${unit}"; then
+				sed -i -e '/^[[:space:]]*After *=.*network\.target/{s|network\.target|network-online.target|' -e 'a Wants = network-online.target' -e '}' "${unit}"
+			fi
+		fi
+	done
 }
 
 service_restart() {
