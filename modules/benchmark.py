@@ -65,6 +65,8 @@ class Module():
 	#end define
 
 	def do_benchmark(self):
+		if self.local.db.ton_storage == None:
+			raise Exception("ton-storage is not installed")
 		self.local.add_log(f"Benchmark is running, it may take about two minutes")
 		disk = self.disk_benchmark()
 		network = self.network_benchmark()
@@ -84,6 +86,8 @@ class Module():
 	@publick
 	def daemon(self):
 		if self.is_benchmark_done():
+			return
+		if self.local.db.ton_storage == None:
 			return
 		time.sleep(60)
 		self.do_benchmark()
