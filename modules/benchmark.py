@@ -86,6 +86,8 @@ class Module():
 	def daemon(self):
 		if self.is_benchmark_done():
 			return
+		if self.local.db.ton_storage == None:
+			return
 		time.sleep(60)
 		self.do_benchmark()
 	#end define
@@ -106,6 +108,8 @@ class Module():
 
 	def disk_benchmark(self):
 		self.local.add_log("start disk_benchmark function", "debug")
+		if self.local.db.ton_storage == None:
+			raise Exception("ton-storage is not installed")
 		test_path = self.local.db.ton_storage.storage_path
 		test_file = f"{test_path}/test.img"
 
