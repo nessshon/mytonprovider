@@ -124,6 +124,11 @@ class Module():
 		result.qd64.name = "RND-4K-QD64"
 		result.qd1.name = "RND-4K-QD1"
 
+		if os.path.exists(test_file):
+			os.remove(test_file)
+		self.local.add_log("start fio test file layout", "debug")
+		run_subprocess(fio_args + ["--create_only=1"], timeout=300)
+
 		self.local.add_log("start RND-4K-QD64 read test", "debug")
 		qd64_read_result = run_subprocess(qd64_read_args, timeout=30)
 
