@@ -109,14 +109,14 @@ class Module():
 		test_path = self.local.db.ton_storage.storage_path
 		test_file = f"{test_path}/test.img"
 
-		fio_args = f"fio --name=test --filename={test_file} --runtime=15 --blocksize=4k \
-			--ioengine=libaio --direct=1 --size=4G --randrepeat=1 --gtod_reduce=1"
-		read_args = f"{fio_args} --readwrite=randread"
-		write_args = f"{fio_args} --readwrite=randwrite"
-		qd64_read_args = f"{read_args} --iodepth=64"
-		qd64_write_args = f"{write_args} --iodepth=64"
-		qd1_read_args = f"{read_args} --iodepth=1"
-		qd1_write_args = f"{write_args} --iodepth=1"
+		fio_args = ["fio", "--name=test", f"--filename={test_file}", "--runtime=15", "--blocksize=4k",
+			"--ioengine=libaio", "--direct=1", "--size=4G", "--randrepeat=1", "--gtod_reduce=1"]
+		read_args = fio_args + ["--readwrite=randread"]
+		write_args = fio_args + ["--readwrite=randwrite"]
+		qd64_read_args = read_args + ["--iodepth=64"]
+		qd64_write_args = write_args + ["--iodepth=64"]
+		qd1_read_args = read_args + ["--iodepth=1"]
+		qd1_write_args = write_args + ["--iodepth=1"]
 		
 		result = Dict()
 		result.qd64 = Dict()
