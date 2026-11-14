@@ -87,11 +87,12 @@ class Module():
 
 	def verify_daemon(self):
 		try:
-			bag_id = self.get_next_bag_to_verify()
-			if bag_id is None:
+			bag = self.get_next_bag_to_verify()
+			if bag is None:
 				return
+			bag_id = bag.bag_id.upper()
 			self.local.add_log(f"Verifying BAG: {bag_id}", "debug")
-			result = self.do_verify_bag(bag_id)
+			result = self.do_verify_bag(bag_id, bag.size)
 			self.save_verify_result(bag_id, result)
 		except Exception as ex:
 			self.local.add_log(f"verify_daemon error: {ex}", "error")
@@ -303,7 +304,7 @@ class Module():
 		bags_verify_state = self.get_bags_verify_state()
 		now = get_timestamp()
 
-		oldest_bag_id = None
+		oldest_bag = None
 		oldest_time = now
 
 		for bag in api_data.bags:
@@ -315,9 +316,9 @@ class Module():
 			if now - last_verified >= 30 * 86400:
 				if last_verified < oldest_time:
 					oldest_time = last_verified
-					oldest_bag_id = bag_id
+					oldest_bag = bag
 
-		return oldest_bag_id
+		return oldest_bag
 	#end define
 
 	def get_bags_verify_state(self):
@@ -342,11 +343,12 @@ class Module():
 			self.local.add_log(f"BAG {bag_id} verification FAILED, redownload started", "warning")
 	#end define
 
-	def do_verify_bag(self, bag_id):
+	def do_verify_bag(self, bag_id, bag_size):
 		api = self.local.db.ton_storage.api
 		api_url = f"http://{api.host}:{api.port}/api/v1/verify"
 		data = {"bag_id": bag_id}
-		resp = requests.post(api_url, json=data, timeout=60)
+		timeout = (bag_size //1024**3 +1) *300
+		resp = requests.post(api_url, json=data, timeout=timeout)
 		if resp.status_code != 200:
 			try:
 				resp_data = resp.json()
@@ -371,7 +373,13 @@ class Module():
 
 		color_print(f"Verifying BAG: {{yellow}}{bag_id}{{endc}}")
 		try:
-			result = self.do_verify_bag(bag_id)
+			bag_size = 0
+			api_data = self.get_api_data()
+			if api_data.bags != None:
+				for bag in api_data.bags:
+					if bag.bag_id.upper() == bag_id:
+						bag_size = bag.size
+			result = self.do_verify_bag(bag_id, bag_size)
 			self.save_verify_result(bag_id, result)
 			if result:
 				color_print("{green}BAG verified OK - files are intact{endc}")
