@@ -69,6 +69,7 @@ class Module():
 				interval=600,
 			),
 		]
+		self.verify_fail_time = dict()
 	#end define
 
 	@publick
@@ -86,6 +87,7 @@ class Module():
 	#end define
 
 	def verify_daemon(self):
+		bag_id = None
 		try:
 			bag = self.get_next_bag_to_verify()
 			if bag is None:
@@ -95,6 +97,8 @@ class Module():
 			result = self.do_verify_bag(bag)
 			self.save_verify_result(bag_id, result)
 		except Exception as ex:
+			if bag_id != None:
+				self.verify_fail_time[bag_id] = get_timestamp()
 			self.local.add_log(f"verify_daemon error: {ex}", "error")
 	#end define
 
@@ -321,6 +325,8 @@ class Module():
 			if not bag.completed:
 				continue
 			bag_id = bag.bag_id.upper()
+			if now - self.verify_fail_time.get(bag_id, 0) < 86400:
+				continue
 			last_verified = bags_verify_state.get(bag_id, 0)
 			# Проверяем, что с момента последней проверки прошло ≥ 30 дней
 			if now - last_verified >= 30 * 86400:
