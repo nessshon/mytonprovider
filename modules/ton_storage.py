@@ -297,8 +297,7 @@ class Module():
 
 	def get_next_bag_to_verify(self):
 		api_data = self.get_api_data()
-		bags_list = self.get_bags_list(api_data)
-		if not bags_list:
+		if api_data.bags == None:
 			return None
 
 		bags_verify_state = self.get_bags_verify_state()
@@ -307,8 +306,10 @@ class Module():
 		oldest_bag_id = None
 		oldest_time = now
 
-		for bag_id in bags_list:
-			bag_id = bag_id.upper()
+		for bag in api_data.bags:
+			if not bag.completed:
+				continue
+			bag_id = bag.bag_id.upper()
 			last_verified = bags_verify_state.get(bag_id, 0)
 			# Проверяем, что с момента последней проверки прошло ≥ 30 дней
 			if now - last_verified >= 30 * 86400:
