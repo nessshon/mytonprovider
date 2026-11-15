@@ -71,6 +71,7 @@ class Module():
 				interval=600,
 			),
 		]
+		self.verify_fail_time = dict()
 	#end define
 
 	@publick
@@ -88,14 +89,18 @@ class Module():
 	#end define
 
 	def verify_daemon(self):
+		bag_id = None
 		try:
-			bag_id = self.get_next_bag_to_verify()
-			if bag_id is None:
+			bag = self.get_next_bag_to_verify()
+			if bag is None:
 				return
+			bag_id = bag.bag_id.upper()
 			self.local.add_log(f"Verifying BAG: {bag_id}", "debug")
-			result = self.do_verify_bag(bag_id)
+			result = self.do_verify_bag(bag_id, bag.size)
 			self.save_verify_result(bag_id, result)
 		except Exception as ex:
+			if bag_id != None:
+				self.verify_fail_time[bag_id] = get_timestamp()
 			self.local.add_log(f"verify_daemon error: {ex}", "error")
 	#end define
 
@@ -299,24 +304,23 @@ class Module():
 		bags_verify_state = self.get_bags_verify_state()
 		now = get_timestamp()
 
-		oldest_bag_id = None
+		oldest_bag = None
 		oldest_time = now
 
 		for bag in api_data.bags:
-			# Недокачанные BAG'и не проверяем: проверять нечего,
-			# а диск нужен самой загрузке
-			if bag.downloaded < bag.size:
+			if not bag.completed:
 				continue
-
 			bag_id = bag.bag_id.upper()
+			if now - self.verify_fail_time.get(bag_id, 0) < 86400:
+				continue
 			last_verified = bags_verify_state.get(bag_id, 0)
 			# Проверяем, что с момента последней проверки прошло ≥ 30 дней
 			if now - last_verified >= 30 * 86400:
 				if last_verified < oldest_time:
 					oldest_time = last_verified
-					oldest_bag_id = bag_id
+					oldest_bag = bag
 
-		return oldest_bag_id
+		return oldest_bag
 	#end define
 
 	def get_bags_verify_state(self):
@@ -341,27 +345,8 @@ class Module():
 			self.local.add_log(f"BAG {bag_id} verification FAILED, redownload started", "warning")
 	#end define
 
-	def get_verify_timeout(self, bag_id):
-		bag_size = 0
-		try:
-			bag_size = self.get_bag_details(bag_id).size or 0
-		except:
-			pass
-
-		read_speed = 50
-		try:
-			read_speed = float(self.local.db.benchmark.disk.qd1.read)
-		except:
-			pass
-
-		# Проверка читает весь BAG с диска и считает хеши,
-		# берём двойной запас на конкуренцию с раздачей
-		timeout = bag_size /1024 /1024 /read_speed *2 + 120
-		return int(min(timeout, 3600))
-	#end define
-
-	def do_verify_bag(self, bag_id):
-		timeout = self.get_verify_timeout(bag_id)
+	def do_verify_bag(self, bag_id, bag_size):
+		timeout = (bag_size //1024**3 +1) *300
 		result = self.storage_api("verify", {"bag_id": bag_id}, timeout=timeout)
 		return result.get("ok", False)
 	#end define
@@ -410,7 +395,8 @@ class Module():
 			return
 		color_print(f"Verifying BAG: {{yellow}}{bag_id}{{endc}}")
 		try:
-			result = self.do_verify_bag(bag_id)
+			bag_size = self.get_bag_details(bag_id).size
+			result = self.do_verify_bag(bag_id, bag_size)
 			self.save_verify_result(bag_id, result)
 			if result:
 				color_print("{green}BAG verified OK - files are intact{endc}")
@@ -641,7 +627,7 @@ class Module():
 		# Создать службу
 		main_module = get_module_by_name(self.local, "main")
 		start_cmd = f"{install_args.bin_dir}/{self.go_package.repo} --daemon --db {db_dir} --api {host}:{api_port} -network-config {main_module.global_config_path} --no-verify"
-		add2systemd(name=self.service_name, user=install_args.user, start=start_cmd, workdir=install_answers.storage_path, force=True)
+		add2systemd(name=self.service_name, user=install_args.user, start=start_cmd, workdir=install_answers.storage_path, after="network-online.target", wants="network-online.target", force=True)
 
 		# Первый запуск - создание конфига
 		self.local.start_service(self.service_name, sleep=10)
