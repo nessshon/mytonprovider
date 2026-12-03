@@ -3,6 +3,7 @@
 
 import time
 import json
+import filelock
 import subprocess
 from mypylib import (
 	MyPyClass,
@@ -26,6 +27,7 @@ class Module():
 		self.local = local
 		self.mandatory = True
 		self.daemon_interval = 60
+		self.lock_path = f"{self.local.buffer.my_work_dir}benchmark.lock"
 		self.local.add_log(f"{self.name} module init done", "debug")
 	#end define
 
@@ -51,7 +53,11 @@ class Module():
 			disk = benchmark.disk
 			network = benchmark.network
 		else:
-			disk, network = self.do_benchmark()
+			try:
+				disk, network = self.do_benchmark()
+			except filelock.Timeout:
+				color_print("{red}Benchmark is already running, try again later{endc}")
+				return
 		table = list()
 		table += [["Test type", "Read speed", "Write speed", "Read iops", "Write iops"]]
 		table += [["RND-4K-QD64", disk.qd64.read, disk.qd64.write, disk.qd64.read_iops, disk.qd64.write_iops]]
@@ -67,13 +73,14 @@ class Module():
 	def do_benchmark(self):
 		if self.local.db.ton_storage == None:
 			raise Exception("ton-storage is not installed")
-		self.local.add_log(f"Benchmark is running, it may take about two minutes")
-		self.local.db.benchmark = Dict()
-		self.local.db.benchmark.timestamp = get_timestamp()
-		disk = self.disk_benchmark()
-		network = self.network_benchmark()
-		self.save_benchmark(disk, network)
-		return disk, network
+		with filelock.FileLock(self.lock_path, timeout=0):
+			self.local.add_log(f"Benchmark is running, it may take about two minutes")
+			self.local.db.benchmark = Dict()
+			self.local.db.benchmark.timestamp = get_timestamp()
+			disk = self.disk_benchmark()
+			network = self.network_benchmark()
+			self.save_benchmark(disk, network)
+			return disk, network
 	#end define
 
 	def is_benchmark_done(self):
@@ -92,7 +99,10 @@ class Module():
 		if self.local.db.ton_storage == None:
 			return
 		time.sleep(60)
-		self.do_benchmark()
+		try:
+			self.do_benchmark()
+		except filelock.Timeout:
+			self.local.add_log("Benchmark is already running", "info")
 	#end define
 
 	def save_benchmark(self, disk, network):
