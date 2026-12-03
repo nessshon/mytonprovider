@@ -94,7 +94,8 @@ class Module():
 			return
 		#end if
 
-		if self.send_benchmark_time + self.send_benchmark_interval < get_timestamp():
+		is_new_benchmark = benchmark.timestamp > self.send_benchmark_time
+		if is_new_benchmark or self.send_benchmark_time + self.send_benchmark_interval < get_timestamp():
 			benchmark_data = self.collect_benchmark_data()
 			self.send_benchmark(benchmark_data)
 		#end if
