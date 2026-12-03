@@ -44,7 +44,7 @@ class Module():
 
 	@publick
 	def run_benchmark(self, args):
-		if self.is_benchmark_done() and "--force" not in args:
+		if self.is_benchmark_done() and self.local.db.benchmark.disk != None and "--force" not in args:
 			benchmark = self.local.db.benchmark
 			print("last benchmark time:", timeago(benchmark.timestamp))
 			print()
@@ -68,6 +68,8 @@ class Module():
 		if self.local.db.ton_storage == None:
 			raise Exception("ton-storage is not installed")
 		self.local.add_log(f"Benchmark is running, it may take about two minutes")
+		self.local.db.benchmark = Dict()
+		self.local.db.benchmark.timestamp = get_timestamp()
 		disk = self.disk_benchmark()
 		network = self.network_benchmark()
 		self.save_benchmark(disk, network)
@@ -95,10 +97,8 @@ class Module():
 
 	def save_benchmark(self, disk, network):
 		self.local.add_log("start save_benchmark function", "debug")
-		self.local.db.benchmark = Dict()
 		self.local.db.benchmark.disk = disk
 		self.local.db.benchmark.network = network
-		self.local.db.benchmark.timestamp = get_timestamp()
 	#end define
 
 	def network_benchmark(self):

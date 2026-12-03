@@ -89,6 +89,11 @@ class Module():
 		telemetry_data = self.collect_telemetry_data()
 		self.send_telemetry(telemetry_data)
 		
+		benchmark = self.local.db.benchmark
+		if benchmark == None or benchmark.disk == None:
+			return
+		#end if
+
 		if self.send_benchmark_time + self.send_benchmark_interval < get_timestamp():
 			benchmark_data = self.collect_benchmark_data()
 			self.send_benchmark(benchmark_data)
