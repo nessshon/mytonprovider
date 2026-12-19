@@ -91,7 +91,7 @@ class Module():
 
 	def is_benchmark_done(self):
 		life_time = 3600 *24 *7
-		if self.local.db.benchmark == None:
+		if self.local.db.benchmark == None or self.local.db.benchmark.timestamp == None:
 			return False
 		if self.local.db.benchmark.timestamp + life_time < get_timestamp():
 			return False
